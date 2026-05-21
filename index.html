@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贪吃蛇 Snake</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+  }
+  .wrapper {
+    text-align: center;
+  }
+  h1 {
+    color: #e94560;
+    font-size: 32px;
+    letter-spacing: 6px;
+    margin-bottom: 10px;
+  }
+  .info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #16213e;
+    border-radius: 8px;
+    padding: 10px 20px;
+    margin-bottom: 8px;
+    color: #eee;
+    font-size: 16px;
+  }
+  .info span { color: #e94560; font-weight: bold; }
+  canvas {
+    display: block;
+    border-radius: 4px;
+    background: #0f0f1a;
+  }
+  .hint {
+    color: #555;
+    margin-top: 12px;
+    font-size: 13px;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <h1>SNAKE</h1>
+  <div class="info">
+    <div>分数 <span id="score">0</span></div>
+    <div id="status" style="color:#4ecca3;">游戏中</div>
+    <div>最高 <span id="best">0</span></div>
+  </div>
+  <canvas id="game"></canvas>
+  <div class="hint">↑↓←→ 移动 &nbsp;|&nbsp; 空格 暂停 &nbsp;|&nbsp; R 重新开始</div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const TILE = 20;
+const COLS = 25;
+const ROWS = 25;
+canvas.width = COLS * TILE;
+canvas.height = ROWS * TILE;
+
+let snake, food, dir, nextDir, running, paused, score, best;
+let timer = null;
+const SPEED = 100;
+
+best = parseInt(localStorage.getItem('snakeBest')) || 0;
+document.getElementById('best').textContent = best;
+
+function init() {
+  snake = [
+    {x: Math.floor(COLS/2), y: Math.floor(ROWS/2)},
+    {x: Math.floor(COLS/2)-1, y: Math.floor(ROWS/2)},
+    {x: Math.floor(COLS/2)-2, y: Math.floor(ROWS/2)},
+  ];
+  dir = 'R';
+  nextDir = 'R';
+  score = 0;
+  running = true;
+  paused = false;
+  document.getElementById('score').textContent = '0';
+  document.getElementById('status').textContent = '游戏中';
+  document.getElementById('status').style.color = '#4ecca3';
+  spawnFood();
+  if (timer) clearInterval(timer);
+  timer = setInterval(tick, SPEED);
+}
+
+function spawnFood() {
+  do {
+    food = {
+      x: Math.floor(Math.random() * COLS),
+      y: Math.floor(Math.random() * ROWS)
+    };
+  } while (snake.some(s => s.x === food.x && s.y === food.y));
+}
+
+function tick() {
+  if (!running || paused) return;
+  dir = nextDir;
+  const head = snake[0];
+  const next = { ...head };
+  if (dir === 'U') next.y--;
+  if (dir === 'D') next.y++;
+  if (dir === 'L') next.x--;
+  if (dir === 'R') next.x++;
+
+  if (next.x < 0 || next.x >= COLS || next.y < 0 || next.y >= ROWS) return gameOver();
+  if (snake.some(s => s.x === next.x && s.y === next.y)) return gameOver();
+
+  snake.unshift(next);
+  if (next.x === food.x && next.y === food.y) {
+    score += 10;
+    document.getElementById('score').textContent = score;
+    spawnFood();
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+
+function gameOver() {
+  running = false;
+  clearInterval(timer);
+  document.getElementById('status').textContent = '游戏结束';
+  document.getElementById('status').style.color = '#e94560';
+  if (score > best) {
+    best = score;
+    localStorage.setItem('snakeBest', best);
+    document.getElementById('best').textContent = best;
+  }
+  draw();
+  drawGameOver();
+}
+
+function drawGameOver() {
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#e94560';
+  ctx.font = 'bold 28px "Courier New"';
+  ctx.textAlign = 'center';
+  ctx.fillText('GAME OVER', canvas.width/2, canvas.height/2 - 10);
+  ctx.fillStyle = '#aaa';
+  ctx.font = '15px "Courier New"';
+  ctx.fillText('按 R 重新开始', canvas.width/2, canvas.height/2 + 25);
+  ctx.textAlign = 'start';
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // grid
+  ctx.strokeStyle = '#1a1a2e';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= COLS; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i*TILE, 0);
+    ctx.lineTo(i*TILE, canvas.height);
+    ctx.stroke();
+  }
+  for (let i = 0; i <= ROWS; i++) {
+    ctx.beginPath();
+    ctx.moveTo(0, i*TILE);
+    ctx.lineTo(canvas.width, i*TILE);
+    ctx.stroke();
+  }
+
+  // food
+  const fx = food.x * TILE, fy = food.y * TILE;
+  ctx.fillStyle = '#e94560';
+  ctx.beginPath();
+  ctx.arc(fx + TILE/2, fy + TILE/2, TILE/2 - 2, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#ff6b6b';
+  ctx.beginPath();
+  ctx.arc(fx + TILE/2, fy + TILE/2, TILE/4, 0, Math.PI*2);
+  ctx.fill();
+
+  // snake
+  snake.forEach((s, i) => {
+    const sx = s.x * TILE, sy = s.y * TILE;
+    const t = 1 - i / (snake.length + 8);
+    const r = 0, g = Math.floor(180 * t), b = Math.floor(100 * t);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    roundRect(sx + 1, sy + 1, TILE - 2, TILE - 2, 5);
+
+    // head eyes
+    if (i === 0) {
+      ctx.fillStyle = '#fff';
+      const es = 4;
+      let ex1, ey1, ex2, ey2;
+      if (dir === 'R') { ex1 = sx+13; ey1 = sy+5; ex2 = sx+13; ey2 = sy+12; }
+      if (dir === 'L') { ex1 = sx+3;  ey1 = sy+5; ex2 = sx+3;  ey2 = sy+12; }
+      if (dir === 'U') { ex1 = sx+5;  ey1 = sy+3; ex2 = sx+12; ey2 = sy+3;  }
+      if (dir === 'D') { ex1 = sx+5;  ey1 = sy+13; ex2 = sx+12; ey2 = sy+13; }
+      [ [ex1,ey1], [ex2,ey2] ].forEach(([x,y]) => {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(x, y, es, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.beginPath(); ctx.arc(x+1, y+1, 2, 0, Math.PI*2); ctx.fill();
+      });
+    }
+  });
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y); ctx.lineTo(x+w-r, y);
+  ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+  ctx.lineTo(x+w, y+h-r);
+  ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  ctx.lineTo(x+r, y+h);
+  ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+  ctx.lineTo(x, y+r);
+  ctx.quadraticCurveTo(x, y, x+r, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { if (dir !== 'D') nextDir = 'U'; e.preventDefault(); }
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { if (dir !== 'U') nextDir = 'D'; e.preventDefault(); }
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { if (dir !== 'R') nextDir = 'L'; e.preventDefault(); }
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { if (dir !== 'L') nextDir = 'R'; e.preventDefault(); }
+  if (e.key === ' ' || e.key === 'Spacebar') { if (running) { paused = !paused; document.getElementById('status').textContent = paused ? '已暂停' : '游戏中'; document.getElementById('status').style.color = paused ? '#f0a500' : '#4ecca3'; } e.preventDefault(); }
+  if (e.key === 'r' || e.key === 'R') { init(); }
+});
+
+// touch support for mobile
+let touchStartY = 0, touchStartX = 0;
+canvas.addEventListener('touchstart', e => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+  e.preventDefault();
+});
+canvas.addEventListener('touchmove', e => e.preventDefault());
+canvas.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (dx > 10 && dir !== 'L') nextDir = 'R';
+    if (dx < -10 && dir !== 'R') nextDir = 'L';
+  } else {
+    if (dy > 10 && dir !== 'U') nextDir = 'D';
+    if (dy < -10 && dir !== 'D') nextDir = 'U';
+  }
+});
+
+init();
+draw();
+</script>
+</body>
+</html>
